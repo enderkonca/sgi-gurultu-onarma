@@ -10,7 +10,7 @@ seçen "tavan" ile PSNR/SSIM üzerinden karşılaştırılır.
 ## Kurulum
 ```bash
 pip install -r requirements.txt
-bash veri_indir.sh          # data/Set12 (12 görüntü) ve data/BSD68 (68 görüntü)
+bash veri_indir.sh          # data/Set12 (12), data/BSD68 (68), data/Kodak24 (24)
 ```
 Beklenen: `Set12: 12 görüntü, BSD68: 68 görüntü`
 
@@ -39,6 +39,14 @@ python -m src.deney test --veri data/BSD68 --cikti sonuclar
   filtre/parametre değiştirmek yoktur.
 - Çıktılar: `test_ozet.csv` (gürültü türüne göre PSNR/SSIM: gürültülü, tek filtre, adaptif, kâhin, tavan),
   `test_ozet_seviye.csv`, `test_karisiklik.csv`, `test_ornek_bazli.csv`.
+
+## 3b. Hata analizi sonrası düzeltme ve bağımsız doğrulama (ön kayıt 2)
+`on_kayit_v2.md`'ye bakın. Kodak24 yalnızca bir kez açılır (`sonuclar/bagimsiz.kilit`).
+```bash
+bash kodak_indir.sh                                   # data/Kodak24 (24 görüntü)
+python -m src.deney duzeltme --cikti sonuclar         # v2 tanıyıcı, Set12'de v1 ile karşılaştırma
+python -m src.deney bagimsiz --veri data/Kodak24 --cikti sonuclar
+```
 
 ## 4. Şekiller ve demo
 ```bash

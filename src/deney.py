@@ -10,6 +10,9 @@
   Analiz (deney tekrarlanmadan):  python -m src.deney analiz --cikti sonuclar
      - Kayıtlı doğrulama sonuçlarından OOF tanımayla sistem tablosu ve hata maliyeti.
 
+  Düzeltme (ön kayıt 2):  python -m src.deney duzeltme --cikti sonuclar
+  Bağımsız küme (bir kez):  python -m src.deney bagimsiz --veri data/Kodak24 --cikti sonuclar
+
   Test (bir kez):  python -m src.deney test --veri data/BSD68 --cikti sonuclar
      - Doğrulamadan bağımsız görüntüler ve farklı tohum.
      - Kilit dosyası: ikinci kez çalıştırılırsa hata verir.
@@ -29,9 +32,9 @@ from skimage.metrics import peak_signal_noise_ratio, structural_similarity
 
 from .filtreler import ADAYLAR, uygula
 from .gurultu import SEVIYELER, SINIFLAR, gurultu_ekle
-from .tanima import OZNITELIKLER, oznitelik, siniflandirici_olustur
+from .tanima import OZNITELIKLER, SURUMLER, oznitelik, siniflandirici_olustur
 
-TOHUM = {"dogrulama": 42, "test": 2026}
+TOHUM = {"dogrulama": 42, "test": 2026, "bagimsiz": 7}
 
 
 def goruntu_oku(yol, kucult=None):
@@ -116,10 +119,10 @@ ANAHTAR = ["goruntu", "sinif", "seviye", "tekrar"]
 YONTEMLER = ["gurultulu", "tek_filtre", "adaptif", "kahin", "tavan"]
 
 
-def oof_tahmin(odf):
+def oof_tahmin(odf, oz=OZNITELIKLER):
     """Görüntü bazlı GroupKFold: aynı görüntünün gürültülü kopyaları aynı katta kalır."""
     from sklearn.model_selection import GroupKFold
-    X, y, grup = odf[OZNITELIKLER].values, odf.sinif.values, odf.goruntu.values
+    X, y, grup = odf[oz].values, odf.sinif.values, odf.goruntu.values
     oof = np.empty(len(y), dtype=object)
     n_kat = min(5, len(set(grup)))
     for tr, va in GroupKFold(n_kat).split(X, y, grup):
@@ -203,9 +206,82 @@ def test(a):
     _yaz("test", a.cikti, *sistem_tablosu(fdf, odf, secim))
 
 
+def duzeltme(a):
+    """Ön kayıt 2: v2 tanıyıcıyı (oran_255/oran_0 yok) yalnızca doğrulama öznitelikleriyle eğitir,
+    v1 ile doğrulamada (OOF) karşılaştırır. Deney tekrarlanmaz, kayıtlı CSV'ler kullanılır."""
+    from sklearn.tree import export_text
+    fdf = pd.read_csv(os.path.join(a.cikti, "dogrulama_filtre.csv"))
+    odf = pd.read_csv(os.path.join(a.cikti, "dogrulama_oznitelik.csv"))
+    secim = json.load(open(os.path.join(a.cikti, "secim.json")))
+    oz = SURUMLER["v2"]
+    model = siniflandirici_olustur().fit(odf[oz].values, odf.sinif.values)
+    joblib.dump(model, os.path.join(a.cikti, "tanima_agaci_v2.joblib"))
+    with open(os.path.join(a.cikti, "tanima_agaci_v2.txt"), "w") as fp:
+        fp.write(export_text(model, feature_names=oz, decimals=3))
+    satirlar = {}
+    for surum in ["v1", "v2"]:
+        o = odf.copy()
+        o["tahmin"], n_kat = oof_tahmin(o, SURUMLER[surum])
+        df, ozet, seviye, maliyet = sistem_tablosu(fdf, o, secim)
+        satirlar[surum] = ozet.loc["TUMU"]
+        if surum == "v2":
+            print(f"\n=== DOĞRULAMA (Set12, OOF {n_kat} kat): v2 tanıyıcı ===")
+            _yaz("dogrulama_v2", a.cikti, df, ozet, seviye, maliyet)
+    k = pd.DataFrame(satirlar).T[["psnr_tek_filtre", "psnr_adaptif", "psnr_kahin", "tanima"]].astype(float)
+    k.round(4).to_csv(os.path.join(a.cikti, "dogrulama_v1_v2.csv"))
+    print("\n=== DOĞRULAMA: v1 vs v2 (TÜMÜ) ===")
+    print(k.round(3).to_string())
+
+
+def _parlaklik(yollar, kucult=None, esik=225):
+    return {os.path.basename(y): float((goruntu_oku(y, kucult) > esik).mean()) for y in yollar}
+
+
+def bagimsiz(a):
+    """Ön kayıt 2: Kodak24'te v1 ve v2 tanıyıcıyı bir kez karşılaştırır (kilitli)."""
+    kilit = os.path.join(a.cikti, "bagimsiz.kilit")
+    if os.path.exists(kilit):
+        raise SystemExit(f"Bağımsız küme daha önce açılmış ({kilit}). Yalnızca bir kez çalıştırılır.")
+    secim = json.load(open(os.path.join(a.cikti, "secim.json")))
+    modeller = {"v1": joblib.load(os.path.join(a.cikti, "tanima_agaci.joblib")),
+                "v2": joblib.load(os.path.join(a.cikti, "tanima_agaci_v2.joblib"))}
+    open(kilit, "w").write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+
+    yollar = _yollar(a.veri, a.en_fazla)
+    fdf, odf = calistir(yollar, TOHUM["bagimsiz"], 1, a.kucult, a.is_sayisi)
+    fdf.to_csv(os.path.join(a.cikti, "bagimsiz_filtre.csv"), index=False)
+    parlak = _parlaklik(yollar, a.kucult)
+    odf["parlak_oran"] = odf.goruntu.map(parlak)
+    ozetler, tuz = {}, {}
+    for surum, model in modeller.items():
+        odf["tahmin_" + surum] = model.predict(odf[SURUMLER[surum]].values)
+        o = odf.assign(tahmin=odf["tahmin_" + surum])
+        print(f"\n=== KODAK24: {surum} tanıyıcı — PSNR dB ===")
+        df, ozet, seviye, maliyet = sistem_tablosu(fdf, o, secim)
+        _yaz(f"bagimsiz_{surum}", a.cikti, df, ozet, seviye, maliyet)
+        ozetler[surum] = ozet.loc["TUMU"]
+        g = o[o.sinif.isin(["gauss", "duzgun"])]
+        grup = pd.cut(g.parlak_oran, [-1, .05, 1], labels=["parlak<=%5", "parlak>%5"])
+        tuz[surum] = (g.tahmin == "tuz").groupby(grup, observed=False).mean()
+    odf.to_csv(os.path.join(a.cikti, "bagimsiz_oznitelik.csv"), index=False)
+
+    k = pd.DataFrame(ozetler).T[["psnr_gurultulu", "psnr_tek_filtre", "psnr_adaptif", "psnr_kahin",
+                                  "psnr_tavan", "tanima"]].astype(float)
+    k.round(4).to_csv(os.path.join(a.cikti, "bagimsiz_v1_v2.csv"))
+    t = pd.DataFrame(tuz).T
+    n = pd.cut(odf[odf.sinif.isin(["gauss", "duzgun"])].parlak_oran, [-1, .05, 1]).value_counts().sort_index().values
+    print("\n=== KODAK24 KARŞILAŞTIRMA (ön kayıt 2) ===")
+    print(f"Parlak alanı %5'ten fazla görüntü: {sum(v > .05 for v in parlak.values())}/{len(parlak)}")
+    print("Birincil ölçüt ve tanıma (TÜMÜ):")
+    print(k.round(3).to_string())
+    print(f"\nGauss/düzgün -> 'tuz' oranı (örnek sayısı: parlak<=%5 {n[0]}, parlak>%5 {n[1]}):")
+    print(t.round(3).to_string())
+    t.round(4).to_csv(os.path.join(a.cikti, "bagimsiz_tuz_orani.csv"))
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("asama", choices=["dogrulama", "analiz", "test"])
+    p.add_argument("asama", choices=["dogrulama", "analiz", "test", "duzeltme", "bagimsiz"])
     p.add_argument("--veri", default=None, help="dogrulama ve test için zorunlu")
     p.add_argument("--cikti", default="sonuclar")
     p.add_argument("--tekrar", type=int, default=2, help="doğrulamada her örneğin tekrar sayısı")
@@ -213,9 +289,10 @@ def main():
     p.add_argument("--kucult", type=int, default=None, help="yalnızca deneme için: görüntüyü N kat küçült")
     p.add_argument("--is_sayisi", type=int, default=None, help="paralel süreç sayısı (varsayılan: tüm çekirdekler)")
     a = p.parse_args()
-    if a.asama != "analiz" and not a.veri:
+    if a.asama not in ("analiz", "duzeltme") and not a.veri:
         p.error("--veri gerekli")
-    {"dogrulama": dogrulama, "analiz": analiz, "test": test}[a.asama](a)
+    {"dogrulama": dogrulama, "analiz": analiz, "test": test, "duzeltme": duzeltme,
+     "bagimsiz": bagimsiz}[a.asama](a)
 
 
 if __name__ == "__main__":

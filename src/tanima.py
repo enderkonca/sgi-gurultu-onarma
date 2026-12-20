@@ -16,6 +16,11 @@ from .filtreler import tepe_bul
 
 OZNITELIKLER = ["oran_255", "oran_0", "yalitik_255", "yalitik_0", "sigma", "basiklik", "tepe_skor"]
 
+# v2 (ön kayıt 2): görüntü içeriğine bağlı oran_255 ve oran_0 çıkarıldı. Sebep: doymuş (255) bölgesi
+# olan görüntülerde oran_255 > 0,045 kuralı Gauss/düzgün gürültüyü "tuz" sanıyordu (BSD68 hata analizi).
+OZNITELIKLER_V2 = ["yalitik_255", "yalitik_0", "sigma", "basiklik", "tepe_skor"]
+SURUMLER = {"v1": OZNITELIKLER, "v2": OZNITELIKLER_V2}
+
 _IMMERKAER = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], dtype=np.float64)
 
 
