@@ -7,6 +7,9 @@
      - "Tek filtre" taban çizgisi: tüm sınıflarda ortalaması en yüksek TEK filtre.
      - Tanıma ağacı eğitilir; başarısı görüntü bazlı GroupKFold ile (OOF) ölçülür.
 
+  Analiz (deney tekrarlanmadan):  python -m src.deney analiz --cikti sonuclar
+     - Kayıtlı doğrulama sonuçlarından OOF tanımayla sistem tablosu ve hata maliyeti.
+
   Test (bir kez):  python -m src.deney test --veri data/BSD68 --cikti sonuclar
      - Doğrulamadan bağımsız görüntüler ve farklı tohum.
      - Kilit dosyası: ikinci kez çalıştırılırsa hata verir.
@@ -92,34 +95,96 @@ def dogrulama(a):
     tablo.pivot(index="filtre", columns="sinif", values="psnr")[SINIFLAR].round(2).to_csv(
         os.path.join(a.cikti, "dogrulama_psnr_tablosu.csv"))
 
-    # 2) Tanıma ağacı: görüntü bazlı katlarla OOF başarı, sonra tüm doğrulamayla eğitim
-    from sklearn.metrics import accuracy_score, confusion_matrix
-    from sklearn.model_selection import GroupKFold
+    # 2) Tanıma ağacı: tüm doğrulamayla eğitilir; başarısı analiz() içinde OOF ile ölçülür
     from sklearn.tree import export_text
+    model = siniflandirici_olustur().fit(odf[OZNITELIKLER].values, odf.sinif.values)
+    joblib.dump(model, os.path.join(a.cikti, "tanima_agaci.joblib"))
+    with open(os.path.join(a.cikti, "tanima_agaci.txt"), "w") as fp:
+        fp.write(export_text(model, feature_names=OZNITELIKLER, decimals=3))
+    json.dump({"sinif_filtre": secim, "tek_filtre": tek, "goruntu_sayisi": int(odf.goruntu.nunique()),
+               "tekrar": a.tekrar},
+              open(os.path.join(a.cikti, "secim.json"), "w"), indent=2, ensure_ascii=False)
+
+    print("\n=== DOĞRULAMA: SEÇİLEN FİLTRELER ===")
+    for s in SINIFLAR:
+        print(f"  {s:10s} -> {secim[s]:38s} PSNR {tablo[(tablo.sinif == s) & (tablo.filtre == secim[s])].psnr.iloc[0]:.2f}")
+    print(f"  Tek filtre taban çizgisi: {tek}")
+    analiz(a)
+
+
+ANAHTAR = ["goruntu", "sinif", "seviye", "tekrar"]
+YONTEMLER = ["gurultulu", "tek_filtre", "adaptif", "kahin", "tavan"]
+
+
+def oof_tahmin(odf):
+    """Görüntü bazlı GroupKFold: aynı görüntünün gürültülü kopyaları aynı katta kalır."""
+    from sklearn.model_selection import GroupKFold
     X, y, grup = odf[OZNITELIKLER].values, odf.sinif.values, odf.goruntu.values
     oof = np.empty(len(y), dtype=object)
     n_kat = min(5, len(set(grup)))
     for tr, va in GroupKFold(n_kat).split(X, y, grup):
         oof[va] = siniflandirici_olustur().fit(X[tr], y[tr]).predict(X[va])
-    oof_basari = accuracy_score(y, oof)
-    km = pd.DataFrame(confusion_matrix(y, oof, labels=SINIFLAR), index=SINIFLAR, columns=SINIFLAR)
-    km.to_csv(os.path.join(a.cikti, "dogrulama_karisiklik_oof.csv"))
-    model = siniflandirici_olustur().fit(X, y)
-    joblib.dump(model, os.path.join(a.cikti, "tanima_agaci.joblib"))
-    with open(os.path.join(a.cikti, "tanima_agaci.txt"), "w") as fp:
-        fp.write(export_text(model, feature_names=OZNITELIKLER, decimals=3))
+    return oof, n_kat
 
-    json.dump({"sinif_filtre": secim, "tek_filtre": tek, "oof_tanima_basarisi": oof_basari,
-               "kat_sayisi": n_kat, "goruntu_sayisi": int(len(set(grup))), "tekrar": a.tekrar},
-              open(os.path.join(a.cikti, "secim.json"), "w"), indent=2, ensure_ascii=False)
 
-    print("\n=== DOĞRULAMA ÖZETİ ===")
-    for s in SINIFLAR:
-        print(f"  {s:10s} -> {secim[s]:38s} PSNR {tablo[(tablo.sinif == s) & (tablo.filtre == secim[s])].psnr.iloc[0]:.2f}")
-    print(f"  Tek filtre taban çizgisi: {tek}")
-    print(f"  Tanıma OOF başarısı ({n_kat} kat, görüntü bazlı): {oof_basari:.3f}")
-    print("  OOF karışıklık matrisi (satır gerçek, sütun tahmin):")
+def sistem_tablosu(fdf, odf, secim):
+    """odf'te 'tahmin' sütunu olmalı. Her örnek için 5 yöntemin PSNR/SSIM'ini toplar."""
+    k = ANAHTAR
+    df = odf[k + ["tahmin"]].copy()
+    sec = secim["sinif_filtre"]
+    df["f_gurultulu"], df["f_tek_filtre"] = "yok", secim["tek_filtre"]
+    df["f_adaptif"], df["f_kahin"] = df.tahmin.map(sec), df.sinif.map(sec)
+    for ad in ["gurultulu", "tek_filtre", "adaptif", "kahin"]:
+        m = df[k + ["f_" + ad]].merge(fdf, left_on=k + ["f_" + ad], right_on=k + ["filtre"], how="left")
+        df["psnr_" + ad], df["ssim_" + ad] = m.psnr.values, m.ssim.values
+    tavan = fdf.groupby(k)[["psnr", "ssim"]].max().add_suffix("_tavan").reset_index()
+    df = df.merge(tavan, on=k)
+    df["dogru"] = df.sinif == df.tahmin
+
+    def _ozet(gr):
+        r = {f"psnr_{y}": gr[f"psnr_{y}"].mean() for y in YONTEMLER}
+        r.update({f"ssim_{y}": gr[f"ssim_{y}"].mean() for y in YONTEMLER})
+        r["tanima"], r["n"] = gr.dogru.mean(), len(gr)
+        return pd.Series(r)
+    ozet = pd.DataFrame({s: _ozet(df[df.sinif == s]) for s in SINIFLAR}).T
+    ozet.loc["TUMU"] = _ozet(df)
+    seviye = pd.DataFrame({(s, l): _ozet(g) for (s, l), g in df.groupby(["sinif", "seviye"])}).T
+
+    # Hata maliyeti: yanlış tanınan örneklerde "doğru tanınsaydı" ile kıyasla kayıp (dB)
+    yanlis = df[~df.dogru]
+    maliyet = (yanlis.assign(kayip=yanlis.psnr_kahin - yanlis.psnr_adaptif)
+               .groupby(["sinif", "tahmin"]).agg(n=("kayip", "size"), ort_kayip_db=("kayip", "mean"),
+                                                 en_kotu_db=("kayip", "max")).reset_index()
+               .sort_values("n", ascending=False))
+    return df, ozet, seviye, maliyet
+
+
+def _yaz(onek, cikti, df, ozet, seviye, maliyet):
+    from sklearn.metrics import confusion_matrix
+    df.to_csv(os.path.join(cikti, f"{onek}_ornek_bazli.csv"), index=False)
+    ozet.round(4).to_csv(os.path.join(cikti, f"{onek}_ozet.csv"))
+    seviye.round(4).to_csv(os.path.join(cikti, f"{onek}_ozet_seviye.csv"))
+    maliyet.round(3).to_csv(os.path.join(cikti, f"{onek}_hata_maliyeti.csv"), index=False)
+    km = pd.DataFrame(confusion_matrix(df.sinif, df.tahmin, labels=SINIFLAR), index=SINIFLAR, columns=SINIFLAR)
+    km.to_csv(os.path.join(cikti, f"{onek}_karisiklik.csv"))
+    pd.set_option("display.width", 200)
+    print(ozet[[f"psnr_{y}" for y in YONTEMLER] + ["tanima", "n"]].astype(float).round(2).to_string())
+    print("\nKarışıklık matrisi (satır gerçek, sütun tahmin):")
     print(km.to_string())
+    print("\nYanlış tanımanın PSNR maliyeti (kâhin - adaptif, dB):")
+    print(maliyet.round(2).to_string(index=False) if len(maliyet) else "  yanlış tanıma yok")
+
+
+def analiz(a):
+    """Kayıtlı doğrulama CSV'lerinden sistemin doğrulama başarısını hesaplar (yeniden deney yok).
+    Tanıma OOF; filtre seçimi tüm doğrulamayla yapıldığı için bu tablo hafif iyimserdir."""
+    fdf = pd.read_csv(os.path.join(a.cikti, "dogrulama_filtre.csv"))
+    odf = pd.read_csv(os.path.join(a.cikti, "dogrulama_oznitelik.csv"))
+    secim = json.load(open(os.path.join(a.cikti, "secim.json")))
+    odf["tahmin"], n_kat = oof_tahmin(odf)
+    odf.to_csv(os.path.join(a.cikti, "dogrulama_oznitelik.csv"), index=False)
+    print(f"\n=== DOĞRULAMA: SİSTEM (tanıma OOF, {n_kat} kat, görüntü bazlı) — PSNR dB ===")
+    _yaz("dogrulama", a.cikti, *sistem_tablosu(fdf, odf, secim))
 
 
 def test(a):
@@ -134,57 +199,23 @@ def test(a):
     fdf.to_csv(os.path.join(a.cikti, "test_filtre.csv"), index=False)
     odf["tahmin"] = model.predict(odf[OZNITELIKLER].values)
     odf.to_csv(os.path.join(a.cikti, "test_oznitelik.csv"), index=False)
-
-    k = ["goruntu", "sinif", "seviye", "tekrar"]
-    df = odf[k + ["tahmin"]].copy()
-    sec = secim["sinif_filtre"]
-
-    def _al(filtre_sutun, ad):
-        m = df.merge(fdf, left_on=k + [filtre_sutun], right_on=k + ["filtre"], how="left")
-        return m[["psnr", "ssim"]].add_suffix("_" + ad).set_index(df.index)
-
-    df["f_gurultulu"], df["f_tek"] = "yok", secim["tek_filtre"]
-    df["f_adaptif"], df["f_kahin"] = df.tahmin.map(sec), df.sinif.map(sec)
-    parcalar = [_al("f_gurultulu", "gurultulu"), _al("f_tek", "tek_filtre"),
-                _al("f_adaptif", "adaptif"), _al("f_kahin", "kahin")]
-    tavan = fdf.groupby(k)[["psnr", "ssim"]].max().add_suffix("_tavan").reset_index()
-    df = pd.concat([df] + parcalar, axis=1).merge(tavan, on=k)
-    df["dogru"] = df.sinif == df.tahmin
-    df.to_csv(os.path.join(a.cikti, "test_ornek_bazli.csv"), index=False)
-
-    yontemler = ["gurultulu", "tek_filtre", "adaptif", "kahin", "tavan"]
-    def _ozet(gr):
-        r = {f"psnr_{y}": gr[f"psnr_{y}"].mean() for y in yontemler}
-        r.update({f"ssim_{y}": gr[f"ssim_{y}"].mean() for y in yontemler})
-        r["tanima"] = gr.dogru.mean()
-        r["n"] = len(gr)
-        return pd.Series(r)
-    ozet = df.groupby("sinif").apply(_ozet).reindex(SINIFLAR)
-    ozet.loc["TUMU"] = _ozet(df)
-    ozet.round(4).to_csv(os.path.join(a.cikti, "test_ozet.csv"))
-    df.groupby(["sinif", "seviye"]).apply(_ozet).round(4).to_csv(os.path.join(a.cikti, "test_ozet_seviye.csv"))
-
-    from sklearn.metrics import confusion_matrix
-    km = pd.DataFrame(confusion_matrix(df.sinif, df.tahmin, labels=SINIFLAR), index=SINIFLAR, columns=SINIFLAR)
-    km.to_csv(os.path.join(a.cikti, "test_karisiklik.csv"))
-    pd.set_option("display.width", 200)
-    print("\n=== TEST ÖZETİ (PSNR dB) ===")
-    print(ozet[[f"psnr_{y}" for y in yontemler] + ["tanima", "n"]].round(2).to_string())
-    print("\nKarışıklık matrisi (satır gerçek, sütun tahmin):")
-    print(km.to_string())
+    print("\n=== TEST ÖZETİ — PSNR dB ===")
+    _yaz("test", a.cikti, *sistem_tablosu(fdf, odf, secim))
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("asama", choices=["dogrulama", "test"])
-    p.add_argument("--veri", required=True)
+    p.add_argument("asama", choices=["dogrulama", "analiz", "test"])
+    p.add_argument("--veri", default=None, help="dogrulama ve test için zorunlu")
     p.add_argument("--cikti", default="sonuclar")
     p.add_argument("--tekrar", type=int, default=2, help="doğrulamada her örneğin tekrar sayısı")
     p.add_argument("--en_fazla", type=int, default=None, help="yalnızca deneme için: ilk N görüntü")
     p.add_argument("--kucult", type=int, default=None, help="yalnızca deneme için: görüntüyü N kat küçült")
     p.add_argument("--is_sayisi", type=int, default=None, help="paralel süreç sayısı (varsayılan: tüm çekirdekler)")
     a = p.parse_args()
-    dogrulama(a) if a.asama == "dogrulama" else test(a)
+    if a.asama != "analiz" and not a.veri:
+        p.error("--veri gerekli")
+    {"dogrulama": dogrulama, "analiz": analiz, "test": test}[a.asama](a)
 
 
 if __name__ == "__main__":

@@ -105,7 +105,7 @@ def isi_haritasi(cikti, yol):
 def karisiklik(cikti, yol):
     p = os.path.join(cikti, "test_karisiklik.csv")
     if not os.path.exists(p):
-        p = os.path.join(cikti, "dogrulama_karisiklik_oof.csv")
+        p = os.path.join(cikti, "dogrulama_karisiklik.csv")
         baslik = "Doğrulama (OOF) karışıklık matrisi"
     else:
         baslik = "Test karışıklık matrisi"
