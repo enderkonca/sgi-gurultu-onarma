@@ -1,0 +1,5 @@
+data/
+sonuclar/
+__pycache__/
+*.pyc
+demo_cikti.png
