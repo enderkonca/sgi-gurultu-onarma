@@ -1,0 +1,31 @@
+|--- tepe_skor <= 1.773
+|   |--- yalitik_0 <= 0.014
+|   |   |--- oran_255 <= 0.045
+|   |   |   |--- basiklik <= -0.072
+|   |   |   |   |--- oran_255 <= 0.037
+|   |   |   |   |   |--- class: duzgun
+|   |   |   |   |--- oran_255 >  0.037
+|   |   |   |   |   |--- class: duzgun
+|   |   |   |--- basiklik >  -0.072
+|   |   |   |   |--- oran_0 <= 0.000
+|   |   |   |   |   |--- class: duzgun
+|   |   |   |   |--- oran_0 >  0.000
+|   |   |   |   |   |--- class: gauss
+|   |   |--- oran_255 >  0.045
+|   |   |   |--- class: tuz
+|   |--- yalitik_0 >  0.014
+|   |   |--- oran_255 <= 0.012
+|   |   |   |--- class: biber
+|   |   |--- oran_255 >  0.012
+|   |   |   |--- basiklik <= 2.643
+|   |   |   |   |--- sigma <= 10.140
+|   |   |   |   |   |--- class: karma
+|   |   |   |   |--- sigma >  10.140
+|   |   |   |   |   |--- class: karma
+|   |   |   |--- basiklik >  2.643
+|   |   |   |   |--- oran_0 <= 0.049
+|   |   |   |   |   |--- class: karma
+|   |   |   |   |--- oran_0 >  0.049
+|   |   |   |   |   |--- class: tuz_biber
+|--- tepe_skor >  1.773
+|   |--- class: periyodik

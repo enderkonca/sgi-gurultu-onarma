@@ -1,0 +1,96 @@
+nohup: girdi yok sayılıyor
+24 görüntü, 504 bozuk örnek, 24 filtre -> 12096 onarım
+  50/504  (23 sn)
+  100/504  (42 sn)
+  150/504  (62 sn)
+  200/504  (79 sn)
+  250/504  (84 sn)
+  300/504  (102 sn)
+  350/504  (122 sn)
+  400/504  (139 sn)
+  450/504  (156 sn)
+  500/504  (161 sn)
+
+=== KODAK24: v1 tanıyıcı — PSNR dB ===
+           psnr_gurultulu  psnr_tek_filtre  psnr_adaptif  psnr_kahin  psnr_tavan  tanima      n
+gauss               23.11            24.97         26.58       26.92       27.50    0.79   72.0
+duzgun              23.07            24.14         26.41       26.89       27.39    0.71   72.0
+tuz                 14.61            31.88         31.34       31.88       31.88    0.96   72.0
+biber               16.57            31.74         31.19       31.74       31.74    0.83   72.0
+tuz_biber           11.91            30.81         30.07       30.81       30.81    0.89   72.0
+periyodik           18.88            19.29         31.74       31.74       32.00    1.00   72.0
+karma               15.23            25.78         26.79       27.16       27.58    0.96   72.0
+TUMU                17.63            26.94         29.16       29.59       29.84    0.88  504.0
+
+Karışıklık matrisi (satır gerçek, sütun tahmin):
+           gauss  duzgun  tuz  biber  tuz_biber  periyodik  karma
+gauss         57       3    6      2          0          4      0
+duzgun         9      51    7      1          0          4      0
+tuz            0       0   69      0          0          3      0
+biber          0       0    0     60          8          3      1
+tuz_biber      0       0    0      0         64          2      6
+periyodik      0       0    0      0          0         72      0
+karma          0       0    0      0          0          3     69
+
+Yanlış tanımanın PSNR maliyeti (kâhin - adaptif, dB):
+    sinif    tahmin  n  ort_kayip_db  en_kotu_db
+   duzgun     gauss  9          0.00        0.00
+    biber tuz_biber  8          0.00        0.01
+   duzgun       tuz  7          2.82        5.81
+tuz_biber     karma  6          4.05        5.27
+    gauss       tuz  6          2.08        4.76
+   duzgun periyodik  4          3.02        7.78
+    gauss periyodik  4          1.49        4.88
+      tuz periyodik  3         13.01       14.08
+    karma periyodik  3          8.74       10.55
+    biber periyodik  3         11.37       12.27
+    gauss    duzgun  3          0.00        0.00
+    gauss     biber  2          2.84        3.48
+tuz_biber periyodik  2         14.52       15.47
+   duzgun     biber  1          3.08        3.08
+    biber     karma  1          5.35        5.35
+
+=== KODAK24: v2 tanıyıcı — PSNR dB ===
+           psnr_gurultulu  psnr_tek_filtre  psnr_adaptif  psnr_kahin  psnr_tavan  tanima      n
+gauss               23.11            24.97         26.83       26.92       27.50    0.92   72.0
+duzgun              23.07            24.14         26.72       26.89       27.39    0.76   72.0
+tuz                 14.61            31.88         31.74       31.88       31.88    0.99   72.0
+biber               16.57            31.74         31.74       31.74       31.74    1.00   72.0
+tuz_biber           11.91            30.81         30.35       30.81       30.81    0.89   72.0
+periyodik           18.88            19.29         31.50       31.74       32.00    0.97   72.0
+karma               15.23            25.78         27.09       27.16       27.58    0.99   72.0
+TUMU                17.63            26.94         29.43       29.59       29.84    0.93  504.0
+
+Karışıklık matrisi (satır gerçek, sütun tahmin):
+           gauss  duzgun  tuz  biber  tuz_biber  periyodik  karma
+gauss         66       2    0      0          0          4      0
+duzgun        13      55    0      0          0          4      0
+tuz            1       0   71      0          0          0      0
+biber          0       0    0     72          0          0      0
+tuz_biber      0       0    0      0         64          0      8
+periyodik      0       0    0      1          0         70      1
+karma          1       0    0      0          0          0     71
+
+Yanlış tanımanın PSNR maliyeti (kâhin - adaptif, dB):
+    sinif    tahmin  n  ort_kayip_db  en_kotu_db
+   duzgun     gauss 13          0.00        0.00
+tuz_biber     karma  8          4.12        5.23
+   duzgun periyodik  4          3.02        7.78
+    gauss periyodik  4          1.49        4.88
+    gauss    duzgun  2          0.00        0.00
+    karma     gauss  1          5.09        5.09
+periyodik     biber  1         11.69       11.69
+periyodik     karma  1          5.32        5.32
+      tuz     gauss  1          9.81        9.81
+
+=== KODAK24 KARŞILAŞTIRMA (ön kayıt 2) ===
+Parlak alanı %5'ten fazla görüntü: 6/24
+Birincil ölçüt ve tanıma (TÜMÜ):
+    psnr_gurultulu  psnr_tek_filtre  psnr_adaptif  psnr_kahin  psnr_tavan  tanima
+v1          17.626           26.942        29.159       29.59      29.843   0.877
+v2          17.626           26.942        29.425       29.59      29.843   0.931
+
+Gauss/düzgün -> 'tuz' oranı (örnek sayısı: parlak<=%5 108, parlak>%5 36):
+parlak_oran  parlak<=%5  parlak>%5
+v1                  0.0      0.361
+v2                  0.0      0.000

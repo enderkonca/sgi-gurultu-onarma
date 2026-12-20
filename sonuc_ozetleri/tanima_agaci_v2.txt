@@ -1,0 +1,31 @@
+|--- yalitik_0 <= 0.019
+|   |--- yalitik_255 <= 0.032
+|   |   |--- tepe_skor <= 1.773
+|   |   |   |--- basiklik <= -0.072
+|   |   |   |   |--- yalitik_255 <= 0.011
+|   |   |   |   |   |--- class: duzgun
+|   |   |   |   |--- yalitik_255 >  0.011
+|   |   |   |   |   |--- class: duzgun
+|   |   |   |--- basiklik >  -0.072
+|   |   |   |   |--- basiklik <= 1.106
+|   |   |   |   |   |--- class: gauss
+|   |   |   |   |--- basiklik >  1.106
+|   |   |   |   |   |--- class: gauss
+|   |   |--- tepe_skor >  1.773
+|   |   |   |--- class: periyodik
+|   |--- yalitik_255 >  0.032
+|   |   |--- class: tuz
+|--- yalitik_0 >  0.019
+|   |--- yalitik_255 <= 0.010
+|   |   |--- class: biber
+|   |--- yalitik_255 >  0.010
+|   |   |--- basiklik <= 2.643
+|   |   |   |--- tepe_skor <= 1.521
+|   |   |   |   |--- class: karma
+|   |   |   |--- tepe_skor >  1.521
+|   |   |   |   |--- class: karma
+|   |   |--- basiklik >  2.643
+|   |   |   |--- yalitik_255 <= 0.043
+|   |   |   |   |--- class: karma
+|   |   |   |--- yalitik_255 >  0.043
+|   |   |   |   |--- class: tuz_biber

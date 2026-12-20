@@ -1,0 +1,17 @@
+sinif,tahmin,n,ort_kayip_db,en_kotu_db
+duzgun,gauss,34,0.0,0.0
+duzgun,tuz,27,2.567,6.145
+biber,tuz_biber,26,-0.002,0.001
+gauss,tuz,26,1.573,5.116
+tuz_biber,karma,18,3.701,6.306
+gauss,duzgun,17,0.0,0.0
+duzgun,periyodik,5,1.33,5.163
+gauss,biber,3,3.119,3.737
+karma,periyodik,3,8.32,9.315
+gauss,periyodik,3,1.629,5.158
+gauss,karma,2,0.258,0.265
+duzgun,biber,2,3.69,4.641
+duzgun,karma,1,0.387,0.387
+karma,gauss,1,6.282,6.282
+karma,tuz,1,-0.936,-0.936
+karma,tuz_biber,1,-1.351,-1.351
