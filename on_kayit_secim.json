@@ -1,0 +1,16 @@
+{
+  "sinif_filtre": {
+    "gauss": "aritmetik_3",
+    "duzgun": "aritmetik_3",
+    "tuz": "adaptif_medyan_11",
+    "biber": "adaptif_medyan_7",
+    "tuz_biber": "adaptif_medyan_11",
+    "periyodik": "centik",
+    "karma": "adaptif_medyan_7+aritmetik_3"
+  },
+  "tek_filtre": "adaptif_medyan_11",
+  "oof_tanima_basarisi": 0.9404761904761905,
+  "kat_sayisi": 5,
+  "goruntu_sayisi": 12,
+  "tekrar": 2
+}
